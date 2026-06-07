@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RELX Cloud — Ephemeral HTML Hosting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:       #050505;
+    --surface:  #0e0e0e;
+    --card:     #131313ee; 
+    --border:   #1f1f1f;
+    --border-h: #2e2e2e;
+    --purple:   #a855f7;
+    --purple-d: #7c3aed;
+    --purple-g: #c084fc;
+    --text:     #e8e8e8;
+    --muted:    #555;
+    --mono:     'Space Mono', monospace;
+    --sans:     'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+    position: relative;
+    overflow-x: hidden;
+    background-color: var(--bg); /* Fallback warna hitam jika video gagal load */
+  }
+
+  /* --- STYLING VIDEO BACKGROUND --- */
+  .video-bg {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover; /* Memastikan video menutupi layar dengan proporsional */
+    z-index: -2; /* Berada paling belakang */
+    pointer-events: none;
+  }
+
+  /* Overlay gelap di atas video agar text tetap kontras dan terbaca */
+  .bg-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 5, 5, 0.75); /* Ubah 0.75 untuk mengatur tingkat kegelapan */
+    pointer-events: none;
+    z-index: -1; 
+  }
+
+  .grid-bg {
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(#1a1a1a22 1px, transparent 1px),
+      linear-gradient(90deg, #1a1a1a22 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    gap: 2rem;
+  }
+
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: -0.04em;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .logo span {
+    color: var(--purple);
+    position: relative;
+  }
+
+  .logo span::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--purple);
+    box-shadow: 0 0 10px var(--purple);
+  }
+
+  .tagline {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.4rem;
+    transition: border-color 0.2s;
+    backdrop-filter: blur(8px);
+  }
+
+  .drop-zone {
+    border: 1.5px dashed var(--border-h);
+    border-radius: 8px;
+    padding: 2.5rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+    user-select: none;
+  }
+
+  .drop-zone:hover,
+  .drop-zone.drag-over {
+    border-color: var(--purple);
+    background: #a855f708;
+  }
+
+  .drop-zone.drag-over {
+    box-shadow: inset 0 0 30px #a855f710;
+  }
+
+  .drop-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .drop-icon {
+    width: 40px;
+    height: 40px;
+    border: 1.5px solid var(--border-h);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    transition: border-color 0.2s, color 0.2s;
+  }
+
+  .drop-zone:hover .drop-icon,
+  .drop-zone.drag-over .drop-icon {
+    border-color: var(--purple);
+    color: var(--purple);
+  }
+
+  .drop-label {
+    font-size: 0.82rem;
+    color: var(--muted);
+    text-align: center;
+    font-family: var(--mono);
+    line-height: 1.6;
+  }
+
+  .drop-label strong {
+    color: var(--purple);
+    font-weight: 400;
+  }
+
+  .file-preview {
+    display: none;
+    align-items: center;
+    gap: 0.6rem;
+    background: #a855f710;
+    border: 1px solid #a855f730;
+    border-radius: 6px;
+    padding: 0.6rem 0.9rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--purple-g);
+  }
+
+  .file-preview.visible { display: flex; }
+  .file-preview svg { flex-shrink: 0; }
+
+  .file-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+
+  .file-remove {
+    background: none;
+    border: none;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 0;
+    line-height: 1;
+    font-size: 1rem;
+    transition: color 0.15s;
+    flex-shrink: 0;
+  }
+
+  .file-remove:hover { color: #ef4444; }
+
+  .field-label {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+
+  .duration-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.5rem;
+  }
+
+  .dur-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 0.6rem 0.4rem;
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-align: center;
+  }
+
+  .dur-btn:hover {
+    border-color: var(--border-h);
+    color: var(--text);
+  }
+
+  .dur-btn.active {
+    background: #a855f715;
+    border-color: var(--purple);
+    color: var(--purple);
+    box-shadow: 0 0 12px #a855f720;
+  }
+
+  .deploy-btn {
+    background: var(--purple);
+    border: none;
+    color: #fff;
+    border-radius: 8px;
+    padding: 0.9rem 1.5rem;
+    font-family: var(--sans);
+    font-size: 0.9rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .deploy-btn::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, #ffffff18, transparent);
+    transform: translateX(-100%);
+    transition: transform 0.5s;
+  }
+
+  .deploy-btn:hover::before { transform: translateX(100%); }
+
+  .deploy-btn:hover {
+    background: var(--purple-d);
+    box-shadow: 0 0 24px #a855f740;
+    transform: translateY(-1px);
+  }
+
+  .deploy-btn:active { transform: translateY(0); }
+
+  .deploy-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .deploy-btn .spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid #ffffff50;
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: none;
+  }
+
+  .deploy-btn.loading .spinner { display: block; }
+  .deploy-btn.loading .btn-text { display: none; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .result-box {
+    display: none;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .result-box.visible { display: flex; }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .result-dot {
+    width: 6px;
+    height: 6px;
+    background: #22c55e;
+    border-radius: 50%;
+    box-shadow: 0 0 8px #22c55e;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .result-status {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: #22c55e;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .result-url-wrap {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface);
+  }
+
+  .result-url {
+    flex: 1;
+    padding: 0.75rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.73rem;
+    color: var(--purple-g);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    line-height: 1.4;
+    display: flex;
+    align-items: center;
+  }
+
+  .copy-btn {
+    background: #1a1a1a;
+    border: none;
+    border-left: 1px solid var(--border);
+    color: var(--muted);
+    padding: 0 1rem;
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .copy-btn:hover { color: var(--purple); background: #a855f710; }
+  .copy-btn.copied { color: #22c55e; }
+
+  .result-meta {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+
+  .result-meta span { color: #f59e0b; }
+
+  .error-box {
+    display: none;
+    background: #ef444410;
+    border: 1px solid #ef444430;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: #ef4444;
+  }
+
+  .error-box.visible { display: block; }
+
+  /* --- STYLING BLOCK PANEL (WEB CLOSED) --- */
+  .maintenance-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: #050505fa;
+    z-index: 9999;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    font-family: var(--mono);
+    color: #ef4444;
+    text-align: center;
+    padding: 2rem;
+  }
+  .maintenance-overlay.visible { display: flex; }
+  .maintenance-title { font-family: var(--sans); font-size: 2rem; font-weight: 800; color: var(--text); }
+
+  footer {
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: #555;
+    letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+
+<video class="video-bg" autoplay loop muted playsinline>
+  <source src="https://raw.githubusercontent.com/luthfi-svg/uplodergh/main/file_1780809462448.mp4" type="video/mp4">
+  Your browser does not support the video tag.
+</video>
+
+<div class="bg-overlay"></div>
+
+<div class="grid-bg"></div>
+
+<div class="maintenance-overlay" id="maintenanceOverlay">
+  <div class="maintenance-title">RELX <span style="color: var(--purple)">CLOUD</span></div>
+  <p style="letter-spacing: 0.12em;">// SYSTEM CLOSED BY ADMIN</p>
+  <p style="color: #555; font-size: 0.8rem; max-width: 300px; margin-top: 10px;">
+    Website ini sedang ditutup sementara melalui Telegram Bot.
+  </p>
+</div>
+
+<div class="wrapper" id="mainContent">
+  <header>
+    <div class="logo">RELX <span>CLOUD</span></div>
+    <div class="tagline">// Ephemeral HTML hosting — zero friction, zero trace</div>
+  </header>
+
+  <div class="card">
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".html,text/html" />
+      <div class="drop-icon">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/>
+        </svg>
+      </div>
+      <div class="drop-label">
+        <strong>Drop HTML file here</strong><br>
+        or click to browse — max 5MB
+      </div>
+    </div>
+
+    <div class="file-preview" id="filePreview">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M13 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V9z"/><polyline points="13 2 13 9 20 9"/>
+      </svg>
+      <span class="file-name" id="fileName"></span>
+      <button class="file-remove" id="fileRemove" title="Remove">✕</button>
+    </div>
+
+    <div>
+      <span class="field-label">Link expiry duration</span>
+      <div class="duration-grid">
+        <button class="dur-btn active" data-val="1">1h</button>
+        <button class="dur-btn" data-val="5">5h</button>
+        <button class="dur-btn" data-val="12">12h</button>
+        <button class="dur-btn" data-val="24">24h</button>
+      </div>
+    </div>
+
+    <button class="deploy-btn" id="deployBtn" disabled>
+      <div class="spinner"></div>
+      <span class="btn-text">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline;vertical-align:middle;margin-right:4px">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        Deploy
+      </span>
+    </button>
+
+    <div class="result-box" id="resultBox">
+      <div class="result-header">
+        <div class="result-dot"></div>
+        <div class="result-status">Live — link active</div>
+      </div>
+      <div class="result-url-wrap">
+        <div class="result-url" id="resultUrl"></div>
+        <button class="copy-btn" id="copyBtn">Copy</button>
+      </div>
+      <div class="result-meta" id="resultMeta"></div>
+    </div>
+
+    <div class="error-box" id="errorBox"></div>
+  </div>
+
+  <footer>RELX CLOUD &nbsp;·&nbsp; Files auto-deleted on expiry &nbsp;·&nbsp; No accounts, no logs</footer>
+</div>
+
+<script>
+  let selectedFile = null;
+  let selectedDuration = 1;
+
+  // ========================================================
+  //     KONFIGURASI BOT TELEGRAM (MASUKKAN DATA ANDA)
+  // ========================================================
+  const TELEGRAM_TOKEN  = 'ISI_TOKEN_BOT_TELEGRAM_ANDA'; 
+  const ADMIN_CHAT_ID   = 'ISI_CHAT_ID_TELEGRAM_ANDA'; 
+  // ========================================================
+
+  async function listenToTelegramCommands() {
+    if (TELEGRAM_TOKEN === 'ISI_TOKEN_BOT_TELEGRAM_ANDA') return;
+
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${TELEGRAM_TOKEN}/getUpdates?limit=10&offset=-1`);
+      const data = await response.json();
+
+      if (data.ok && data.result.length > 0) {
+        const latestUpdate = data.result[data.result.length - 1];
+        
+        if (latestUpdate.message && latestUpdate.message.text) {
+          const text = latestUpdate.message.text.trim().toLowerCase();
+          const senderId = latestUpdate.message.chat.id.toString();
+
+          if (senderId === ADMIN_CHAT_ID.toString()) {
+            if (text === '/tutupweb') {
+              localStorage.setItem('web_status', 'closed');
+            } else if (text === '/bukaweb') {
+              localStorage.setItem('web_status', 'open');
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Gagal terhubung ke Telegram:", error);
+    }
+
+    applyStatus();
+  }
+
+  function applyStatus() {
+    const currentStatus = localStorage.getItem('web_status') || 'open';
+    const overlay = document.getElementById('maintenanceOverlay');
+    const content = document.getElementById('mainContent');
+
+    if (currentStatus === 'closed') {
+      overlay.classList.add('visible');
+      content.style.display = 'none';
+    } else {
+      overlay.classList.remove('visible');
+      content.style.display = 'flex';
+    }
+  }
+
+  setInterval(listenToTelegramCommands, 4000);
+  applyStatus();
+  listenToTelegramCommands();
+
+  // LOGIKA UPLOADER
+  const dropZone   = document.getElementById('dropZone');
+  const fileInput  = document.getElementById('fileInput');
+  const filePreview = document.getElementById('filePreview');
+  const fileName   = document.getElementById('fileName');
+  const fileRemove = document.getElementById('fileRemove');
+  const deployBtn  = document.getElementById('deployBtn');
+  const resultBox  = document.getElementById('resultBox');
+  const resultUrl  = document.getElementById('resultUrl');
+  const resultMeta = document.getElementById('resultMeta');
+  const copyBtn    = document.getElementById('copyBtn');
+  const errorBox   = document.getElementById('errorBox');
+  const durBtns    = document.querySelectorAll('.dur-btn');
+
+  durBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      durBtns.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedDuration = parseFloat(btn.dataset.val);
+    });
+  });
+
+  function setFile(file) {
+    if (!file || !file.name.endsWith('.html')) {
+      showError('Only .html files are accepted.');
+      return;
+    }
+    selectedFile = file;
+    fileName.textContent = file.name;
+    filePreview.classList.add('visible');
+    deployBtn.disabled = false;
+    clearError();
+    resultBox.classList.remove('visible');
+  }
+
+  function clearFile() {
+    selectedFile = null;
+    fileInput.value = '';
+    filePreview.classList.remove('visible');
+    deployBtn.disabled = true;
+    resultBox.classList.remove('visible');
+    clearError();
+  }
+
+  fileInput.addEventListener('change', e => { if (e.target.files[0]) setFile(e.target.files[0]); });
+  fileRemove.addEventListener('click', clearFile);
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+
+  deployBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+
+    deployBtn.classList.add('loading');
+    deployBtn.disabled = true;
+    resultBox.classList.remove('visible');
+    clearError();
+
+    const form = new FormData();
+    form.append('file', selectedFile);
+    form.append('duration', selectedDuration);
+
+    try {
+      const res = await fetch('/api/upload', { method: 'POST', body: form });
+      const data = await res.json();
+
+      if (!data.success) throw new Error(data.error || 'Upload failed');
+
+      resultUrl.textContent = data.url;
+      const exp = new Date(data.expiresAt);
+      resultMeta.innerHTML = `Expires at <span>${exp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${exp.toLocaleDateString()}</span>`;
+      resultBox.classList.add('visible');
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      deployBtn.classList.remove('loading');
+      deployBtn.disabled = false;
+    }
+  });
+
+  copyBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(resultUrl.textContent).then(() => {
+      copyBtn.textContent = 'Copied!';
+      copyBtn.classList.add('copied');
+      setTimeout(() => { copyBtn.textContent = 'Copy'; copyBtn.classList.remove('copied'); }, 2000);
+    });
+  });
+
+  function showError(msg) {
+    errorBox.textContent = `// Error: ${msg}`;
+    errorBox.classList.add('visible');
+  }
+
+  function clearError() {
+    errorBox.classList.remove('visible');
+    errorBox.textContent = '';
+  }
+</script>
+</body>
+</html>
